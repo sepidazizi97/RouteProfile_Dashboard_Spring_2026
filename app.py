@@ -115,7 +115,7 @@ st.markdown(
 st.markdown(
     """
     <div class="sub-title">
-    System performance, ridership trends, and detailed Spring 2026 route profiles
+    System performance and detailed Spring 2026 route profiles
     </div>
     """,
     unsafe_allow_html=True,
@@ -129,23 +129,18 @@ st.markdown(
 APP_FOLDER = Path(__file__).resolve().parent
 
 SYSTEM_FILE_CANDIDATES = [
-    APP_FOLDER / "data" / "Summary System(6).csv",
-    APP_FOLDER / "data" / "Summary System(1).csv",
-    APP_FOLDER / "data" / "Summary System.csv",
-    APP_FOLDER / "data" / "SYSTEM_SUMMARY_SPRING_2026.csv",
-    APP_FOLDER / "Summary System(6).csv",
-    APP_FOLDER / "Summary System(1).csv",
-    APP_FOLDER / "Summary System.csv",
-    APP_FOLDER / "SYSTEM_SUMMARY_SPRING_2026.csv",
+    APP_FOLDER / "data" / 'Summary_System_Summer.xlsx',
+    APP_FOLDER / "data" / 'Summary_System.csv',
+    APP_FOLDER / 'Summary System.xlsx',
+    APP_FOLDER / 'Summary System.csv',
 ]
 
 ROUTE_PROFILE_FILE_CANDIDATES = [
-    APP_FOLDER / "data" / "Route Profile(2).xlsx",
-    APP_FOLDER / "data" / "Route Profile.xlsx",
-    APP_FOLDER / "Route Profile(2).xlsx",
-    APP_FOLDER / "Route Profile.xlsx",
+    APP_FOLDER / "data" / 'RouteProfile.xlsx',
+    APP_FOLDER / "data" / 'Route Profile.xlsx',
+    APP_FOLDER / 'RouteProfile.xlsx',
+    APP_FOLDER / 'Route Profile.xlsx',
 ]
-
 
 def find_existing_file(candidates, file_description):
     """
@@ -190,13 +185,16 @@ def load_system_data(
     system_modified_time,
 ):
     """
-    Load CSV files from the deployed repository.
+    Load the CSV or Excel summary from the deployed repository.
 
     The modification times are included in the cache key. Therefore, when
     Streamlit redeploys after a new GitHub commit, the changed files receive
     a new cache entry automatically.
     """
-    system_df = pd.read_csv(system_file_path)
+    if Path(system_file_path).suffix.lower() == ".xlsx":
+        system_df = pd.read_excel(system_file_path)
+    else:
+        system_df = pd.read_csv(system_file_path)
 
     return standardize_column_names(system_df)
 
@@ -1137,7 +1135,7 @@ def otp_chart(data, perspective="arrival"):
 
 def create_route_profile(route_pairs, route_trips, route_name):
     if route_pairs.empty or route_trips.empty:
-        st.warning(f"No Spring 2026 data are available for Route {route_name}.")
+        st.warning(f"No Summer 2026 data are available for Route {route_name}.")
         return
 
     st.markdown(f"## Route {route_name}")
@@ -1406,7 +1404,7 @@ tab1, tab3 = st.tabs(
 
 
 # ==================================================
-# 8. TAB 1 — SPRING 2026 SYSTEM SUMMARY
+# 8. TAB 1 — SUMMER 2026 SYSTEM SUMMARY
 # ==================================================
 
 with tab1:
@@ -1448,7 +1446,7 @@ with tab1:
     overall_cost_per_passenger = weighted_system_metric("costperpassenger")
 
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Total Spring Boardings", f"{total_boardings:,.0f}")
+    k1.metric("Total Summer Boardings", f"{total_boardings:,.0f}")
     k2.metric(
         "Total Avg Daily Boardings",
         f"{total_avg_daily_boardings:,.1f}",
@@ -1503,7 +1501,7 @@ with tab1:
                     ),
                 ],
             )
-            .properties(height=380, title="Total Spring Boardings")
+            .properties(height=380, title="Total Summer Boardings")
         )
 
         st.altair_chart(
@@ -2335,10 +2333,7 @@ with tab1:
             use_container_width=True,
         )
 
-    section_header(
-        "Route Efficiency Matrix",
-        "Routes run horizontally across the matrix. Color intensity is scaled independently within each performance row, and cell labels show actual values.",
-    )
+    section_header("Route Efficiency Matrix")
 
     efficiency_matrix = (
         system_df.set_index("routes")[
@@ -2360,7 +2355,7 @@ with tab1:
     )
 
     def efficiency_heatmap_styles(row):
-        """Apply a separate light-to-dark red scale within each matrix row."""
+        """Apply a light-to-dark color scale within each matrix row."""
         numeric_row = pd.to_numeric(row, errors="coerce")
         valid_values = numeric_row.dropna()
 
@@ -2369,8 +2364,18 @@ with tab1:
 
         minimum = valid_values.min()
         maximum = valid_values.max()
-        color_start = (255, 245, 240)
-        color_end = (203, 24, 29)
+        
+        if row.name == "Cost per Passenger ($)":
+            color_start = (255, 245, 240)
+            color_end = (203, 24, 29)
+            dark_text = BFT_NAVY
+            white_text_threshold = 0.62
+        else:
+            color_start = (239, 249, 240)
+            color_end = (0, 64, 31)
+            dark_text = "#000000"
+            white_text_threshold = 0.67
+            
         styles = []
 
         for value in numeric_row:
@@ -2396,8 +2401,11 @@ with tab1:
                 color_start[2]
                 + relative_value * (color_end[2] - color_start[2])
             )
-            text_color = "white" if relative_value >= 0.62 else BFT_NAVY
-
+            
+            text_color = (
+                "white" if relative_value >= white_text_threshold else dark_text
+            )
+            
             styles.append(
                 f"background-color: rgb({red}, {green}, {blue}); "
                 f"color: {text_color}; font-weight: 600; "
@@ -2405,11 +2413,6 @@ with tab1:
             )
 
         return styles
-
-    st.caption(
-        "Darker cells indicate higher values within that row. "
-        "Each row is scaled independently because the measures use different units."
-    )
 
     matrix_header_cells = "".join(
         f"<th>{html.escape(str(route))}</th>"
@@ -2513,7 +2516,6 @@ with tab1:
 
     section_header(
         "Complete Spring 2026 System Summary",
-        "The table below contains every field from the system-summary CSV.",
     )
 
     display_columns = {
@@ -2595,10 +2597,6 @@ with tab1:
 
 with tab3:
     st.markdown("### Spring 2026 Route Profiles")
-    st.caption(
-        "Route performance by service day, direction, and matched trip pair."
-    )
-
     if paired_df.empty or trip_df.empty:
         st.warning("No usable paired route-profile data were found in the workbook.")
     else:
@@ -2606,12 +2604,6 @@ with tab3:
             paired_df["route_short_name"].dropna().unique().tolist(),
             key=route_sort_key,
         )
-
-        st.caption(
-            f"{len(route_options)} route sheets loaded from {ROUTE_PROFILE_SOURCE}. "
-            "Trip matching comes directly from the spreadsheet rows."
-        )
-
         route_tabs = st.tabs([f"Route {route}" for route in route_options])
 
         for route_tab, route_name in zip(route_tabs, route_options):
@@ -2633,7 +2625,5 @@ with tab3:
 st.divider()
 
 st.caption(
-    "Ben Franklin Transit • Spring 2026 Performance Dashboard | "
-    "Data loaded from the deployed repository | "
-    "Last deployed version"
+    "Ben Franklin Transit • Spring 2026 Performance Dashboard"
 )
